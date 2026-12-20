@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ChronosArchiver - Analytics & History</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="dashboard.css">
     <!-- Load vendor files, DB, and main page logic -->
     <script src="vendor/dexie.min.js"></script>
     <script src="db.js"></script>
     <script src="vendor/chart.umd.js"></script>
+    <script src="vendor/gif-encoder.js"></script>
     <script src="dashboard.js"></script>
 </head>
 <body>
@@ -38,6 +38,10 @@
                     <span class="stat-label">Daily Avg Visits</span>
                     <span class="stat-val" id="stat-daily-avg">-</span>
                 </div>
+                <button type="button" class="stat-card clickable-stat" id="stat-rescued-card" title="Visits older than 90 days saved from Chrome's deletion limit — click to isolate!">
+                    <span class="stat-label">🏛️ &gt;90D Rescued</span>
+                    <span class="stat-val gold-val" id="stat-rescued-visits">-</span>
+                </button>
             </div>
 
             <div class="header-actions">
@@ -61,8 +65,18 @@
             <!-- Left Side: History Search, Filters & DOM Virtualized List -->
             <main class="history-section animate-slide-up" style="animation-delay: 0.05s;">
                 <div class="section-title-row">
-                    <h2>Browsing Chronicle</h2>
-                    <span class="record-counter" id="record-count-label">Loading history...</span>
+                    <div class="chronicle-title-cluster">
+                        <h2>Browsing Chronicle</h2>
+                        <div class="time-pills chronicle-mode-pills" id="chronicle-mode-pills" role="group" aria-label="History view mode">
+                            <button type="button" class="pill-btn active" data-view-mode="stream" title="Chronological raw visit stream">📄 Stream</button>
+                            <button type="button" class="pill-btn" data-view-mode="sessions" title="Group consecutive visits (≤25m gap) into collapsible Rabbit-Hole Chapters">🧵 Sessions</button>
+                            <button type="button" class="pill-btn" data-view-mode="unique" title="Deduplicate repeated visits into unique pages with visit counts &amp; date span">🔗 Unique Pages</button>
+                        </div>
+                    </div>
+                    <div class="chronicle-counter-cluster">
+                        <button type="button" class="rescued-pill-btn" id="btn-toggle-rescued" aria-pressed="false" title="Isolate history older than 90 days saved from Chrome auto-deletion">🏛️ &gt;90D Vault</button>
+                        <span class="record-counter" id="record-count-label">Loading history...</span>
+                    </div>
                 </div>
 
                 <!-- Search & Filters Panel -->
@@ -70,7 +84,8 @@
                     <div class="search-box-row">
                         <div class="search-input-wrapper">
                             <span class="search-icon">🔍</span>
-                            <input type="text" id="search-input" placeholder="Keyword search (URL, page title, or domain)..." autocomplete="off">
+                            <input type="text" id="search-input" placeholder='Search or try site:github.com cat:tech "exact" -exclude is:vault is:search...' autocomplete="off">
+                            <kbd class="search-kbd-hint" id="search-kbd-hint" title="Press / or Ctrl+K to focus search">/</kbd>
                             <button class="clear-btn hidden" id="btn-clear-search">✕</button>
                         </div>
                         <div class="sort-wrapper">
@@ -154,9 +169,17 @@
                     <!-- Panel 1: Heatmap (When) -->
                     <div class="analytics-tab-panel active" id="tab-heatmap">
                         <div class="chart-card heatmap-card">
-                            <div class="heatmap-card-header">
-                                <h3>Hourly Activity Heatmap (Last 90 Days)</h3>
-                                <span class="card-subtitle">Blocks represent hourly volume. Hover for details, click to filter.</span>
+                            <div class="card-header-with-pills heatmap-card-header">
+                                <div>
+                                    <h3>Hourly Activity Heatmap</h3>
+                                    <span class="card-subtitle">Blocks represent hourly volume. Hover for details, click to filter.</span>
+                                </div>
+                                <div class="time-pills" id="heatmap-time-pills">
+                                    <button type="button" class="pill-btn active" data-range="90">90D</button>
+                                    <button type="button" class="pill-btn" data-range="180">6M</button>
+                                    <button type="button" class="pill-btn" data-range="365">1Y</button>
+                                    <button type="button" class="pill-btn" data-range="all">All</button>
+                                </div>
                             </div>
                             <div class="heatmap-scroll-container">
                                 <div class="heatmap-wrapper">
@@ -203,10 +226,16 @@
                         <div class="chart-card tall-chart-card">
                             <div class="card-header-with-pills">
                                 <h3>Topic Spikes (Category Timeline)</h3>
-                                <div class="time-pills" id="trends-time-pills">
-                                    <button class="pill-btn active" data-range="14">14D</button>
-                                    <button class="pill-btn" data-range="30">30D</button>
-                                    <button class="pill-btn" data-range="90">90D</button>
+                                <div class="header-pills-cluster">
+                                    <button type="button" class="mind-ctrl-btn" id="btn-open-rules-trends" title="Customize Link Categorizer Rules">🎯 Rules</button>
+                                    <div class="time-pills" id="trends-time-pills">
+                                        <button class="pill-btn active" data-range="14">14D</button>
+                                        <button class="pill-btn" data-range="30">30D</button>
+                                        <button class="pill-btn" data-range="90">90D</button>
+                                        <button class="pill-btn" data-range="180">6M</button>
+                                        <button class="pill-btn" data-range="365">1Y</button>
+                                        <button class="pill-btn" data-range="all">All</button>
+                                    </div>
                                 </div>
                             </div>
                             <div class="chart-container">
@@ -218,82 +247,151 @@
                         </div>
                     </div>
 
-                    <!-- Panel 4: Cognitive Mindscape (Neural Brain & Rhythm) -->
+                    <!-- Panel 4: Dual-Lens Privacy-Safe 2D Mind Observatory (Causal Thought Loom + Focus Horizon + Rhythm v2) -->
                     <div class="analytics-tab-panel" id="tab-mind">
-                        <div class="chart-card tall-chart-card mind-card">
+                        <div class="chart-card tall-chart-card mind-card" id="mind-card">
                             <div class="mind-card-header">
                                 <div class="mind-title-row">
-                                    <h3>Cognitive Mindscape</h3>
-                                    <span class="mind-badge">Digital Consciousness</span>
-                                </div>
-                                <span class="card-subtitle">Real-time synaptic modeling of your browsing focus & information ingestion</span>
-                            </div>
-
-                            <!-- Interactive Neural Canvas -->
-                            <div class="mind-canvas-wrapper">
-                                <canvas id="mind-brain-canvas"></canvas>
-                                <div class="mind-canvas-hint">⚡ 3D Neural Hologram • Drag to Orbit • Click to discharge & filter</div>
-                                <button class="mind-reset-btn" id="btn-reset-brain-orbit" title="Reset 3D Orbit View">🔄 Reset Orbit</button>
-
-                                <!-- Overlay Lobe HUD -->
-                                <div class="mind-hud-overlay" id="mind-hud-overlay">
-                                    <div class="hud-item" data-category="Tech & Learning" title="Click to filter by Tech & Learning">
-                                        <span class="hud-dot tech"></span>
-                                        <span class="hud-label">Frontal (Tech & Code):</span>
-                                        <span class="hud-val" id="hud-val-tech">0%</span>
+                                    <div class="mind-title-left">
+                                        <h3 id="mind-section-heading" tabindex="-1">Mind Observatory</h3>
+                                        <div class="time-pills mind-lens-pills" id="mind-lens-pills" role="group" aria-label="Cognitive visualization lens">
+                                            <button type="button" class="pill-btn active" data-mind-lens="loom" title="Session Flow Lens: How browsing sessions spark, focus, or drift — 100% domain-free">⚡ Thought Loom</button>
+                                            <button type="button" class="pill-btn" data-mind-lens="horizon" title="Macro Horizon Lens: Multi-month 6-category focus balance &amp; purity wave — zero raw URLs exposed">🌊 Focus Horizon</button>
+                                        </div>
                                     </div>
-                                    <div class="hud-item" data-category="Search Engines" title="Click to filter by Search Engines">
-                                        <span class="hud-dot search"></span>
-                                        <span class="hud-label">Parietal (Exploration):</span>
-                                        <span class="hud-val" id="hud-val-search">0%</span>
-                                    </div>
-                                    <div class="hud-item" data-category="Entertainment" title="Click to filter by Entertainment">
-                                        <span class="hud-dot entertainment"></span>
-                                        <span class="hud-label">Temporal (Media & Flow):</span>
-                                        <span class="hud-val" id="hud-val-entertainment">0%</span>
-                                    </div>
-                                    <div class="hud-item" data-category="Social & Forums" title="Click to filter by Social & Forums">
-                                        <span class="hud-dot social"></span>
-                                        <span class="hud-label">Limbic (Social & Dopamine):</span>
-                                        <span class="hud-val" id="hud-val-social">0%</span>
+                                    <div class="mind-header-controls">
+                                        <div class="time-pills mind-metric-pills" id="mind-metric-pills" role="group" aria-label="Cognitive weighting mode">
+                                            <button type="button" class="pill-btn active" data-mind-metric="dwell" title="Weights categories by real engaged session dwell time (capped at 10m/tab) so rapid shopping/feed clicks don't drown out deep reading, docs &amp; localhost work">⏱️ Focus Time</button>
+                                            <button type="button" class="pill-btn" data-mind-metric="hits" title="Weights categories by raw browser URL hit counts">🖱️ Visits</button>
+                                        </div>
+                                        <div class="time-pills mind-range-pills" id="mind-range-pills" role="group" aria-label="Observatory time horizon">
+                                            <button type="button" class="pill-btn" data-mind-range="30">30D</button>
+                                            <button type="button" class="pill-btn active" data-mind-range="90">90D</button>
+                                            <button type="button" class="pill-btn" data-mind-range="180">6M</button>
+                                            <button type="button" class="pill-btn" data-mind-range="all">All</button>
+                                        </div>
+                                        <button type="button" class="mind-ctrl-btn gif-btn" id="btn-open-weekly-gif" title="Export Shareable Privacy-Safe Weekly Mind GIF or PNG">
+                                            🎞️ Weekly GIF
+                                        </button>
+                                        <button type="button" class="mind-ctrl-btn" id="btn-open-rules-mind" title="Customize Link Categorizer &amp; Builder Workflow Rules">
+                                            🎯 Rules <span class="rules-count-badge hidden" id="rules-count-badge">0</span>
+                                        </button>
+                                        <button type="button" class="mind-ctrl-btn expand-btn" id="btn-expand-mind" aria-pressed="false" title="Expand 2D Mind Observatory Workbench">
+                                            ⛶ Expand
+                                        </button>
                                     </div>
                                 </div>
+                                <span class="card-subtitle" id="mind-card-subtitle">Causal session flow (Entry Spark → Cognitive Hub → Session Fate) • Weighted by engaged focus time • Zero raw sites exposed</span>
                             </div>
 
-                            <!-- Cognitive Sprint vs Dip Rhythm Meter -->
+                            <!-- Interactive 2D HiDPI Cognitive Observatory Viewport (100% Domain-Free) -->
+                            <div class="mind-canvas-wrapper" id="mind-canvas-wrapper">
+                                <canvas id="mind-observatory-canvas"></canvas>
+
+                                <!-- Hover Ribbon / Horizon Telemetry Callout -->
+                                <div class="mind-telemetry-card hidden" id="mind-telemetry-card">
+                                    <span class="telemetry-kicker" id="telemetry-kicker">CAUSAL THOUGHT LOOM</span>
+                                    <strong class="telemetry-title" id="telemetry-title">-</strong>
+                                    <span class="telemetry-meta" id="telemetry-meta">Click to isolate visits</span>
+                                </div>
+                            </div>
+
+                            <!-- Clean 6-Category Spectrum Bar (Dedicated Flex Row — Never Overlaps or Clips!) -->
+                            <div class="mind-hud-overlay" id="mind-hud-overlay">
+                                <div class="hud-item" data-category="Tech &amp; Learning" title="Filter &amp; highlight Tech &amp; Learning">
+                                    <span class="hud-dot tech"></span>
+                                    <span class="hud-label">Tech &amp; Learning:</span>
+                                    <span class="hud-val" id="hud-val-tech">0%</span>
+                                </div>
+                                <div class="hud-item" data-category="News &amp; World" title="Filter &amp; highlight News &amp; World">
+                                    <span class="hud-dot news"></span>
+                                    <span class="hud-label">News &amp; World:</span>
+                                    <span class="hud-val" id="hud-val-news">0%</span>
+                                </div>
+                                <div class="hud-item" data-category="Search Engines" title="Filter &amp; highlight Search Engines">
+                                    <span class="hud-dot search"></span>
+                                    <span class="hud-label">Search:</span>
+                                    <span class="hud-val" id="hud-val-search">0%</span>
+                                </div>
+                                <div class="hud-item" data-category="Entertainment" title="Filter &amp; highlight Entertainment">
+                                    <span class="hud-dot entertainment"></span>
+                                    <span class="hud-label">Entertainment:</span>
+                                    <span class="hud-val" id="hud-val-entertainment">0%</span>
+                                </div>
+                                <div class="hud-item" data-category="Social &amp; Forums" title="Filter &amp; highlight Social &amp; Forums">
+                                    <span class="hud-dot social"></span>
+                                    <span class="hud-label">Social &amp; Forums:</span>
+                                    <span class="hud-val" id="hud-val-social">0%</span>
+                                </div>
+                                <div class="hud-item" data-category="Shopping &amp; Life" title="Filter &amp; highlight Life &amp; Shopping">
+                                    <span class="hud-dot shopping"></span>
+                                    <span class="hud-label">Life &amp; Shop:</span>
+                                    <span class="hud-val" id="hud-val-shopping">0%</span>
+                                </div>
+                            </div>
+
+                            <!-- Cognitive Sprint vs Dip Rhythm Meter v2 -->
                             <div class="rhythm-meter-card" id="rhythm-meter-card">
                                 <div class="rhythm-header">
-                                    <div class="rhythm-status-pill" id="rhythm-status-pill">
-                                        <span class="pulse-dot"></span>
-                                        <span id="rhythm-phase-label">Hyperfocus Sprint Phase</span>
+                                    <div class="rhythm-header-left">
+                                        <div class="rhythm-status-pill" id="rhythm-status-pill">
+                                            <span class="pulse-dot"></span>
+                                            <span id="rhythm-phase-label">Equilibrium Flow Phase</span>
+                                        </div>
+                                        <span class="rhythm-streak-badge" id="rhythm-streak-badge">Calibrating...</span>
                                     </div>
-                                    <span class="rhythm-subtitle">Cognitive Volatility & Refractory Wave Model</span>
+                                    <div class="time-pills rhythm-pills" id="rhythm-window-pills" title="Cognitive Rhythm Calibration Window">
+                                        <button type="button" class="pill-btn" data-rhythm-days="14">14D</button>
+                                        <button type="button" class="pill-btn active" data-rhythm-days="30">30D</button>
+                                        <button type="button" class="pill-btn" data-rhythm-days="60">60D</button>
+                                        <button type="button" class="pill-btn" data-rhythm-days="90">90D</button>
+                                    </div>
                                 </div>
-                                <div class="rhythm-stats-row">
-                                    <div class="rhythm-stat">
-                                        <span class="r-label">Recent Momentum</span>
+
+                                <!-- Interactive Refractory Wave Oscilloscope -->
+                                <div class="rhythm-wave-wrapper" id="rhythm-wave-wrapper">
+                                    <canvas id="rhythm-wave-canvas"></canvas>
+                                    <div class="rhythm-wave-tooltip hidden" id="rhythm-wave-tooltip"></div>
+                                </div>
+
+                                <div class="rhythm-stats-row rhythm-stats-4col">
+                                    <div class="rhythm-stat" title="Intraday pace-normalized momentum vs yesterday">
+                                        <span class="r-label">Pace Momentum</span>
                                         <span class="r-val highlight" id="rhythm-momentum">+0%</span>
                                     </div>
-                                    <div class="rhythm-stat">
+                                    <div class="rhythm-stat" title="Share of deep cognitive categories (Tech, News, Search) vs passive/leisure">
+                                        <span class="r-label">Focus Purity</span>
+                                        <span class="r-val" id="rhythm-focus-purity">0%</span>
+                                    </div>
+                                    <div class="rhythm-stat" title="Average consecutive days above personal cognitive median">
                                         <span class="r-label">Avg Sprint</span>
                                         <span class="r-val" id="rhythm-sprint-len">-</span>
                                     </div>
-                                    <div class="rhythm-stat">
+                                    <div class="rhythm-stat" title="Average recovery cooldown days following a sprint">
                                         <span class="r-label">Avg Recovery Dip</span>
                                         <span class="r-val" id="rhythm-dip-len">-</span>
                                     </div>
                                 </div>
                                 <div class="rhythm-insight" id="rhythm-insight-text">
-                                    Analyzing cognitive cycles across your browsing history...
+                                    Analyzing local-midnight cognitive cycles &amp; intraday pace...
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Panel 4: Top Visited Domains (Who) -->
+                    <!-- Panel 5: Top Visited Domains (Who) -->
                     <div class="analytics-tab-panel" id="tab-domains">
                         <div class="chart-card tall-chart-card">
-                            <h3>Top Visited Domains</h3>
+                            <div class="card-header-with-pills">
+                                <h3>Top Visited Domains</h3>
+                                <div class="time-pills" id="domains-time-pills">
+                                    <button type="button" class="pill-btn" data-range="30">30D</button>
+                                    <button type="button" class="pill-btn" data-range="90">90D</button>
+                                    <button type="button" class="pill-btn" data-range="180">6M</button>
+                                    <button type="button" class="pill-btn" data-range="365">1Y</button>
+                                    <button type="button" class="pill-btn active" data-range="all">All</button>
+                                </div>
+                            </div>
                             <div class="chart-container">
                                 <canvas id="chart-top-domains"></canvas>
                                 <div class="chart-placeholder hidden" id="domain-chart-placeholder">
@@ -303,7 +401,7 @@
                         </div>
                     </div>
 
-                    <!-- Panel 5: Detailed Diagnostics (Insights) -->
+                    <!-- Panel 6: Detailed Diagnostics (Insights) -->
                     <div class="analytics-tab-panel" id="tab-insights">
                         <div class="chart-card tall-chart-card insights-card">
                             <h3>Historical Diagnostics</h3>
@@ -336,6 +434,13 @@
                                         <span class="insight-value" id="insight-focus-category">-</span>
                                     </div>
                                 </div>
+                                <div class="insight-item rescued-insight-item">
+                                    <span class="insight-icon">🏛️</span>
+                                    <div class="insight-text">
+                                        <span class="insight-title">Rescued Beyond 90-Day Limit</span>
+                                        <span class="insight-value" id="insight-rescued-share">-</span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -345,5 +450,167 @@
 
         </div>
     </div>
+
+    <!-- Native Top-Layer Modal Dialog: Smart Categorizer & Custom Override Rules -->
+    <dialog id="category-rules-dialog" class="rules-dialog" closedby="any" aria-labelledby="rules-dialog-title">
+        <div class="rules-dialog-inner">
+            <div class="rules-dialog-header">
+                <div class="rules-dialog-title-group">
+                    <h2 id="rules-dialog-title">🎯 Smart Categorizer &amp; Workflow Rules</h2>
+                    <p>125+ Science &amp; Edu YouTubers (Veritasium, Vsauce, Kurzgesagt, 3Blue1Brown, Steve Mould, NileRed, LEMMiNO…), localhost servers, AI tools &amp; hardware sourcing route automatically to <strong>Tech &amp; Learning</strong> (tagged <code>● Learning</code> on educational videos). Toggle 1-click workflow packs or pin custom rules below!</p>
+                </div>
+                <button type="button" class="dialog-close-btn" id="btn-close-rules-dialog" aria-label="Close category rules dialog">✕</button>
+            </div>
+
+            <!-- Transparent 1-Click Workflow Packs (Opt-In, Non-Scummy Calibration for Real User Workflows) -->
+            <div class="workflow-packs-box">
+                <div class="workflow-packs-header">
+                    <span class="rules-section-label">⚡ 1-Click Workflow Packs (Opt-In • Adds Visible, Editable Rules)</span>
+                    <span class="workflow-packs-note">Tailor ChronosArchiver if most of your work happens in external AI / IDEs</span>
+                </div>
+                <div class="workflow-packs-grid" id="workflow-packs-grid">
+                    <button type="button" class="workflow-pack-btn" data-pack="ai-builder" title="Routes console/dashboard/playground/api URLs &amp; localhost tools to Tech &amp; Learning">
+                        <span class="pack-icon">🤖</span>
+                        <span class="pack-text">
+                            <strong>AI &amp; Local Builder</strong>
+                            <small>Dashboards, APIs, Playgrounds → Tech</small>
+                        </span>
+                    </button>
+                    <button type="button" class="workflow-pack-btn" data-pack="maker-hardware" title="Routes 3D printing, CAD, STL, Klipper, PCB &amp; electronics terms across all sites to Tech &amp; Learning">
+                        <span class="pack-icon">🛠️</span>
+                        <span class="pack-text">
+                            <strong>Maker &amp; 3D Lab</strong>
+                            <small>STL, Slicer, Klipper, ESP32, PCB → Tech</small>
+                        </span>
+                    </button>
+                    <button type="button" class="workflow-pack-btn" data-pack="work-ops" title="Opt-in if Google Drive, Slack, LinkedIn &amp; Stripe are part of your active work">
+                        <span class="pack-icon">💼</span>
+                        <span class="pack-text">
+                            <strong>Workspace &amp; Ops</strong>
+                            <small>Drive, LinkedIn, Slack, Stripe → Tech</small>
+                        </span>
+                    </button>
+                    <button type="button" class="workflow-pack-btn" data-pack="deep-media" title="Routes long-form documentaries, interviews, essays &amp; podcasts to Knowledge/News">
+                        <span class="pack-icon">🎙️</span>
+                        <span class="pack-text">
+                            <strong>Essays &amp; Podcasts</strong>
+                            <small>Podcasts, Interviews, Docs → Tech/News</small>
+                        </span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Live Classifier Sandbox -->
+            <div class="rules-sandbox-box">
+                <label for="rule-test-input" class="rules-section-label">🧪 Live Classifier Inspector (Test any YouTube Title, X link, /r/Subreddit, or URL)</label>
+                <div class="rules-sandbox-row">
+                    <input type="text" id="rule-test-input" class="form-input" placeholder="e.g. https://youtube.com/watch?v=1 — 3Blue1Brown Linear Algebra Lecture" autocomplete="off">
+                    <div class="rule-test-badge" id="rule-test-result">Type to test...</div>
+                </div>
+            </div>
+
+            <!-- Add New Custom Rule Form -->
+            <form id="custom-rule-form" class="rules-add-form">
+                <div class="rules-form-grid">
+                    <div class="rules-field rules-field-pattern">
+                        <label for="rule-pattern-input">Match Pattern (Keyword, @Channel, /r/Sub, or Domain)</label>
+                        <input type="text" id="rule-pattern-input" class="form-input" placeholder="e.g. @veritasium, /r/gamedev, bloomberg, rust" required autofocus autocomplete="off">
+                    </div>
+                    <div class="rules-field">
+                        <label for="rule-scope-select">Scope</label>
+                        <select id="rule-scope-select" class="form-select rules-select">
+                            <option value="auto">Auto (Smart)</option>
+                            <option value="keyword">Title / Keyword</option>
+                            <option value="domain">Domain</option>
+                            <option value="url">URL / Path</option>
+                        </select>
+                    </div>
+                    <div class="rules-field">
+                        <label for="rule-category-select">Route to Category</label>
+                        <select id="rule-category-select" class="form-select rules-select">
+                            <option value="Tech &amp; Learning">🟢 Tech &amp; Learning</option>
+                            <option value="News &amp; World">🟠 News &amp; World</option>
+                            <option value="Search Engines">🔵 Search Engines</option>
+                            <option value="Entertainment">🟣 Entertainment</option>
+                            <option value="Social &amp; Forums">🩷 Social &amp; Forums</option>
+                            <option value="Shopping &amp; Life">🔮 Life &amp; Shop</option>
+                        </select>
+                    </div>
+                    <div class="rules-field rules-field-btn">
+                        <button type="submit" class="btn btn-primary rules-submit-btn">+ Pin Rule</button>
+                    </div>
+                </div>
+            </form>
+
+            <!-- Quick 1-Click Starter Presets -->
+            <div class="rules-presets-row">
+                <span class="presets-label">Quick Pin:</span>
+                <button type="button" class="preset-chip" data-pattern="podcast" data-scope="keyword" data-cat="Tech &amp; Learning">+ "podcast" → Tech</button>
+                <button type="button" class="preset-chip" data-pattern="documentary" data-scope="keyword" data-cat="News &amp; World">+ "documentary" → News</button>
+                <button type="button" class="preset-chip" data-pattern="linkedin.com" data-scope="domain" data-cat="Tech &amp; Learning">+ linkedin.com → Tech</button>
+                <button type="button" class="preset-chip" data-pattern="x.com" data-scope="domain" data-cat="Social &amp; Forums">+ x.com → Social</button>
+            </div>
+
+            <!-- Active Custom Rules List -->
+            <div class="rules-list-section">
+                <div class="rules-list-header">
+                    <span class="rules-section-label">Active Custom Overrides</span>
+                    <span class="rules-saved-note">100% Local IndexedDB • Instant Recalibration</span>
+                </div>
+                <div class="custom-rules-list" id="custom-rules-list">
+                    <!-- Rendered dynamically -->
+                </div>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- Native Top-Layer Modal Dialog: Shareable Weekly Chronos Wrapped Animated GIF Studio -->
+    <dialog id="weekly-wrapped-dialog" class="rules-dialog wrapped-dialog" closedby="any" aria-labelledby="wrapped-dialog-title">
+        <div class="rules-dialog-inner wrapped-dialog-inner">
+            <div class="rules-dialog-header">
+                <div class="rules-dialog-title-group">
+                    <h2 id="wrapped-dialog-title">🎞️ Weekly Mind Observatory — Shareable GIF &amp; PNG Studio</h2>
+                    <p>Seamless animated pulse loop of your 2D Mind Observatory &amp; weekly focus telemetry — ready for X, Reddit, Discord, or GitHub.</p>
+                </div>
+                <button type="button" class="dialog-close-btn" id="btn-close-wrapped-dialog" aria-label="Close Weekly GIF Studio">✕</button>
+            </div>
+
+            <!-- Live 16:9 Animated Preview Stage -->
+            <div class="wrapped-preview-stage">
+                <canvas id="weekly-wrapped-canvas" width="800" height="450"></canvas>
+            </div>
+
+            <!-- Privacy Mode & Export Bar -->
+            <div class="wrapped-controls-bar">
+                <div class="wrapped-privacy-group" role="group" aria-label="Card privacy mode">
+                    <span class="rules-section-label">Privacy:</span>
+                    <div class="time-pills wrapped-privacy-pills" id="wrapped-privacy-pills">
+                        <button type="button" class="pill-btn active" id="wrapped-privacy-anon" data-show-domains="false">🔒 Anonymous (Stats Only)</button>
+                        <button type="button" class="pill-btn" id="wrapped-privacy-domains" data-show-domains="true">🌐 Show Top 3 Sites</button>
+                    </div>
+                </div>
+
+                <div class="wrapped-action-btns">
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-copy-wrapped-png" title="Copy high-res PNG snapshot to clipboard for instant Ctrl+V paste">
+                        📋 Copy PNG
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-download-wrapped-png" title="Download static PNG snapshot">
+                        📸 Save PNG
+                    </button>
+                    <button type="button" class="btn btn-sm btn-primary wrapped-gif-cta" id="btn-download-wrapped-gif">
+                        🎞️ Export Looping GIF
+                    </button>
+                </div>
+            </div>
+
+            <!-- Encoding Progress Feedback -->
+            <div class="wrapped-progress-wrap hidden" id="wrapped-gif-progress-wrap">
+                <div class="wrapped-progress-track">
+                    <div class="wrapped-progress-fill" id="wrapped-gif-progress-bar"></div>
+                </div>
+                <span class="wrapped-progress-label" id="wrapped-gif-status">Rendering seamless Mind Observatory frames...</span>
+            </div>
+        </div>
+    </dialog>
 </body>
 </html>

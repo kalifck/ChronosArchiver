@@ -118,43 +118,47 @@ document.addEventListener('DOMContentLoaded', () => {
         btnExportDb.innerHTML = '⚡ Exporting...';
 
         try {
-            console.log('[ChronosArchiver] Starting full DB export extraction...');
-            const allVisits = [];
-            let offset = 0;
-            const limit = 50000;
-
-            // Fetch in chunks of 50,000 to prevent IndexedDB lockups or RAM explosion
-            while (true) {
-                const chunk = await db.visits.offset(offset).limit(limit).toArray();
-                if (chunk.length === 0) break;
-                
-                // Keep only essential fields for export to keep backup size compact
-                for (const item of chunk) {
-                    allVisits.push({
-                        url: item.url,
-                        title: item.title,
-                        timestamp: item.timestamp
-                    });
-                }
-                offset += limit;
-                console.log(`[ChronosArchiver] Extracted ${allVisits.length} items so far...`);
-            }
-
-            if (allVisits.length === 0) {
+            console.log('[ChronosArchiver] Starting O(N) keyset streaming DB export...');
+            const totalCheck = await db.visits.count();
+            if (totalCheck === 0) {
                 alert('Database is currently empty. Nothing to export!');
                 btnExportDb.disabled = false;
                 btnExportDb.innerHTML = originalText;
                 return;
             }
 
-            const backupData = {
-                exportedAt: new Date().toISOString(),
-                version: 1,
-                visits: allVisits
-            };
+            let lastId = 0;
+            const limit = 25000;
+            let exportedCount = 0;
+            const blobParts = [
+                `{"exportedAt":${JSON.stringify(new Date().toISOString())},"version":2,"visits":[\n`
+            ];
 
-            const jsonString = JSON.stringify(backupData);
-            const blob = new Blob([jsonString], { type: 'application/json' });
+            // O(N) keyset pagination + per-chunk string streaming caps peak RAM even at 1M+ visits!
+            while (true) {
+                const chunk = await db.visits.where('id').above(lastId).limit(limit).toArray();
+                if (chunk.length === 0) break;
+
+                const lines = new Array(chunk.length);
+                for (let i = 0; i < chunk.length; i++) {
+                    const item = chunk[i];
+                    lines[i] = JSON.stringify({
+                        url: item.url,
+                        title: item.title,
+                        timestamp: item.timestamp
+                    });
+                }
+
+                const prefix = exportedCount > 0 ? ',\n' : '';
+                blobParts.push(prefix + lines.join(',\n'));
+                exportedCount += chunk.length;
+                lastId = chunk[chunk.length - 1].id;
+                btnExportDb.innerHTML = `⚡ Exporting (${exportedCount.toLocaleString()})...`;
+                console.log(`[ChronosArchiver] Streamed ${exportedCount} items so far...`);
+            }
+
+            blobParts.push('\n]}');
+            const blob = new Blob(blobParts, { type: 'application/json' });
             const blobUrl = URL.createObjectURL(blob);
 
             const timestampStr = new Date().toISOString().slice(0, 10);
@@ -172,6 +176,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else {
                     console.log(`[ChronosArchiver] Backup download initiated. Download ID: ${downloadId}`);
                 }
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
             });
 
         } catch (error) {

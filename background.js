@@ -13,6 +13,45 @@ let flushTimer = null;
 
 const FLUSH_INTERVAL_MS = 5000; // 5 seconds
 const MAX_QUEUE_SIZE = 100; // Trigger immediate batch insert if buffer is full
+const VISIT_COOLDOWN_MS = 15000; // 15s exact-URL cooldown prevents SPA pushState / reload burst duplicates
+const recentVisitCooldown = new Map();
+
+/**
+ * Re-resolves missing 'Untitled Page' titles against Chrome's native history
+ * after the 5-second queue delay (giving pages time to commit <title>).
+ */
+async function resolveMissingTitles(items) {
+    if (typeof chrome === 'undefined' || !chrome.history || typeof chrome.history.search !== 'function') return;
+    const untitled = items.filter(it => !it.title || it.title === 'Untitled Page');
+    if (untitled.length === 0) return;
+
+    const uniqueUrls = [...new Set(untitled.map(it => it.url))].slice(0, 40);
+    const resolvedMap = new Map();
+
+    await Promise.all(uniqueUrls.map(targetUrl => new Promise(resolve => {
+        try {
+            chrome.history.search({ text: targetUrl, maxResults: 5 }, (results) => {
+                if (Array.isArray(results)) {
+                    const match = results.find(
+                        r => r && r.url === targetUrl && r.title && r.title.trim() && r.title !== 'Untitled Page'
+                    );
+                    if (match) resolvedMap.set(targetUrl, match.title.trim());
+                }
+                resolve();
+            });
+        } catch (_) {
+            resolve();
+        }
+    })));
+
+    if (resolvedMap.size > 0) {
+        for (const it of untitled) {
+            if (resolvedMap.has(it.url)) {
+                it.title = resolvedMap.get(it.url);
+            }
+        }
+    }
+}
 
 /**
  * Commits all items in the in-memory queue to IndexedDB.
@@ -32,6 +71,7 @@ async function flushQueue() {
     }
 
     try {
+        await resolveMissingTitles(itemsToInsert);
         console.log(`[ChronosArchiver] Flushing batch of ${itemsToInsert.length} visits to local database.`);
         await bulkInsertVisits(itemsToInsert);
     } catch (error) {
@@ -121,15 +161,28 @@ chrome.history.onVisited.addListener((historyItem) => {
     const url = historyItem.url || '';
 
     // Ignore internal or non-web schemes to avoid polluting analytics
-    if (!url || !url.startsWith('http://') && !url.startsWith('https://')) {
+    if (!url || (!url.startsWith('http://') && !url.startsWith('https://'))) {
         return;
+    }
+
+    const visitTs = Math.round(historyItem.lastVisitTime || Date.now());
+
+    // 15s exact-URL cooldown filters rapid SPA pushState / reload bounces without dropping real navigation
+    const prevSeenTs = recentVisitCooldown.get(url);
+    if (prevSeenTs !== undefined && Math.abs(visitTs - prevSeenTs) < VISIT_COOLDOWN_MS) {
+        return;
+    }
+    recentVisitCooldown.set(url, visitTs);
+    if (recentVisitCooldown.size > 600) {
+        const oldestUrl = recentVisitCooldown.keys().next().value;
+        if (oldestUrl !== undefined) recentVisitCooldown.delete(oldestUrl);
     }
 
     // Record visit details
     const visitRecord = {
         url: url,
         title: historyItem.title || 'Untitled Page',
-        timestamp: historyItem.lastVisitTime || Date.now()
+        timestamp: visitTs
     };
 
     inMemoryQueue.push(visitRecord);
