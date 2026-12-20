@@ -61,6 +61,14 @@ body {
     line-height: 1;
 }
 
+.brand-logo-img {
+    width: 42px;
+    height: 42px;
+    object-fit: contain;
+    flex-shrink: 0;
+    filter: drop-shadow(0 2px 8px rgba(56, 189, 248, 0.25));
+}
+
 .brand h1 {
     font-size: 1.75rem;
     font-weight: 700;
